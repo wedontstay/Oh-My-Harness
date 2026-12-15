@@ -54,7 +54,7 @@ if [ "$VNC" = "1" ]; then
   bash "$HOME_DIR/setup-vnc.sh" || true
   bash "$HOME_DIR/vnc-start.sh"
   echo
-  echo "1) Open  http://127.0.0.1:${SHEN_DEEPSEEK_VNC_PORT:-6080}/vnc.html"
+  echo "1) Open  http://127.0.0.1:${SHEN_DEEPSEEK_VNC_PORT:-6080}/vnc.html?autoconnect=true&resize=scale&reconnect=true"
   echo "   Password: ${SHEN_DEEPSEEK_VNC_PASS:-dsvnc2026}"
   echo "2) Log in to DeepSeek in the Chromium window."
   echo "3) The session is captured automatically by OpenCode:"

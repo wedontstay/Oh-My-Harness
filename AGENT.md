@@ -61,7 +61,7 @@ bash install.sh --vnc
 Then send this exact message to the human (Persian):
 
 ```
-مرورگر مخصوص موبایل بالا آمد. لطفاً توی مرورگر گوشیت آدرس http://127.0.0.1:6080/vnc.html رو باز کن و رمز dsvnc2026 رو بزن. توی پنجرهٔ Chromium داخلش وارد حساب DeepSeek شو. به محض اینکه لاگین تموم شد، توکن و کوکیها خودکار توسط اپن کد گرفته و ذخیره میشوند — نیازی به گفتن چیزی نیست.
+مرورگر مخصوص موبایل بالا آمد. لطفاً توی مرورگر گوشیت آدرس http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale&reconnect=true رو باز کن و رمز dsvnc2026 رو بزن. توی پنجرهٔ Chromium داخلش وارد حساب DeepSeek شو. به محض اینکه لاگین تموم شد، توکن و کوکیها خودکار توسط اپن کد گرفته و ذخیره میشوند — نیازی به گفتن چیزی نیست.
 ```
 
 Immediately after sending that message, start the auto-capture watcher in the background (do NOT wait for the human to tell you they logged in):
@@ -82,7 +82,7 @@ done
 ## 4. Human does only this
 
 - Desktop path: log in to DeepSeek, then click the bookmarklet (or paste the token if the fallback was needed).
-- Mobile/VNC path: just open `http://127.0.0.1:6080/vnc.html`, enter the password and log in. Nothing else — the watcher from step 3 captures everything automatically.
+- Mobile/VNC path: just open `http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale&reconnect=true`, enter the password and log in. Nothing else — the watcher from step 3 captures everything automatically.
 
 ## 5. Wait for the session, then register the model yourself
 

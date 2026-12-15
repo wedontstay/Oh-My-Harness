@@ -13,6 +13,7 @@ RFB_PORT="${SHEN_DEEPSEEK_RFB_PORT:-5901}"
 VNC_PORT="${SHEN_DEEPSEEK_VNC_PORT:-6080}"
 CDP_PORT="${SHEN_DEEPSEEK_CDP_PORT:-9222}"
 VNC_PASS="${SHEN_DEEPSEEK_VNC_PASS:-dsvnc2026}"
+GEOMETRY="${SHEN_DEEPSEEK_GEOMETRY:-540x1200}"
 
 mkdir -p "$CONF" "$DATA/chrome-profile" "$LOG" "$CONF/skills"
 
@@ -33,7 +34,7 @@ AUTH_ARG="SecurityTypes=VncAuth PasswordFile=$CONF/vnc.pass"
 
 # 2) Xvnc
 if ! pgrep -f "^Xvnc $DISP" >/dev/null 2>&1; then
-  setsid nohup Xvnc "$DISP" -geometry 1440x900 -depth 24 -nolisten tcp \
+  setsid nohup Xvnc "$DISP" -geometry "$GEOMETRY" -depth 24 -nolisten tcp \
     $AUTH_ARG rfbport="$RFB_PORT" \
     >"$LOG/xvnc.log" 2>&1 < /dev/null &
   echo $! > "$CONF/xvnc.pid"
@@ -50,13 +51,37 @@ if command -v openbox >/dev/null 2>&1 && ! pgrep -x openbox >/dev/null 2>&1; the
 fi
 
 # 4) Chromium with CDP, pointed at DeepSeek
+PROFILE="$DATA/chrome-profile"
+PREFS="$PROFILE/Default/Preferences"
 if ! curl -sf -m 2 "http://127.0.0.1:$CDP_PORT/json/version" >/dev/null 2>&1; then
+  # Portrait phone layout: reset any saved desktop window placement and keep
+  # DeepSeek at 125% zoom (Chromium stores zoom_level as log_1.2(zoom)).
+  if [ -f "$PREFS" ]; then
+    python3 - "$PREFS" <<'PY'
+import json, sys
+p = sys.argv[1]
+try:
+    with open(p) as f:
+        j = json.load(f)
+    j.get("browser", {}).pop("window_placement", None)
+    j.setdefault("partition", {})["per_host_zoom_levels"] = {
+        "x": {"chat.deepseek.com": {"zoom_level": 1.2239010857415447}}
+    }
+    with open(p, "w") as f:
+        json.dump(j, f, separators=(",", ":"))
+except Exception:
+    pass
+PY
+  else
+    mkdir -p "$(dirname "$PREFS")"
+    printf '%s' '{"partition":{"per_host_zoom_levels":{"x":{"chat.deepseek.com":{"zoom_level":1.2239010857415447}}}}}' > "$PREFS"
+  fi
   setsid nohup chromium-browser \
     --no-sandbox --disable-gpu --disable-dev-shm-usage --disable-software-rasterizer \
     --remote-debugging-port="$CDP_PORT" --remote-allow-origins='*' \
-    --user-data-dir="$DATA/chrome-profile" \
+    --user-data-dir="$PROFILE" \
     --no-first-run --no-default-browser-check --disable-features=Translate \
-    --window-size=1440,860 \
+    --window-size=520,1140 \
     "https://chat.deepseek.com/" >"$LOG/chromium.log" 2>&1 < /dev/null &
   echo $! > "$CONF/chromium.pid"
 fi
@@ -80,11 +105,15 @@ if ! curl -sf -m 2 "http://127.0.0.1:$VNC_PORT/vnc.html" >/dev/null 2>&1; then
       --web "$NOVNC_DIR" "$VNC_PORT" 127.0.0.1:"$RFB_PORT" \
       >"$LOG/novnc.log" 2>&1 < /dev/null &
     echo $! > "$CONF/novnc.pid"
+    # websockify can take a moment to bind; avoid a false FAIL on first start.
+    for _ in $(seq 1 20); do
+      curl -sf -m 2 "http://127.0.0.1:$VNC_PORT/vnc.html" >/dev/null 2>&1 && break
+      sleep 0.25
+    done
   else
     say "WARNING: noVNC/websockify not installed — use a native VNC client on :$RFB_PORT"
   fi
 fi
-sleep 1
 say "noVNC $VNC_PORT $(curl -sf -m 3 "http://127.0.0.1:$VNC_PORT/vnc.html" >/dev/null && echo OK || echo FAIL)"
 
 # 6) Make sure the Python bridge is up
@@ -93,7 +122,7 @@ if ! curl -sf -m 3 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
 fi
 
 echo
-echo "☬ Open in the phone browser:  http://127.0.0.1:$VNC_PORT/vnc.html"
+echo "☬ Open in the phone browser:  http://127.0.0.1:$VNC_PORT/vnc.html?autoconnect=true&resize=scale&reconnect=true"
 echo "  VNC password: $VNC_PASS"
 echo "  Log in to DeepSeek in the Chromium window, then run:"
 echo "    node \"$CONF/capture.mjs\""

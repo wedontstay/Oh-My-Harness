@@ -45,7 +45,7 @@ input{width:100%;padding:.7rem;box-sizing:border-box;border:1px solid #ccc;borde
 </ol>
 <p class="warn"><b>On a phone / Brave Android bookmarklets usually don't work.</b>
 Use the VNC login desktop instead: start it with <code>bash install.sh --vnc</code>, open
-<a href="http://127.0.0.1:6080/vnc.html">http://127.0.0.1:6080/vnc.html</a>
+<a href="http://127.0.0.1:6080/vnc.html?autoconnect=true&amp;resize=scale&amp;reconnect=true">http://127.0.0.1:6080/vnc.html</a>
 (password <code>dsvnc2026</code>) — OpenCode starts <code>node capture.mjs --watch</code> and saves the session automatically the moment you log in.</p>
 <p>Or paste the token manually below (from any browser where you are logged in):</p>
 <input id="tok" placeholder="Paste DeepSeek user token">
@@ -224,7 +224,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header("content-type", "text/event-stream")
                 self.send_header("cache-control", "no-cache")
+                self.send_header("connection", "close")
                 self.end_headers()
+                self.close_connection = True
                 self.wfile.write(b": deepseek-web-bridge\n\n")
                 self.send_sse(chunk(cid, created, model, {"role": "assistant", "content": ""}))
                 parsed = parse_tool_output(complete_with_retry(prompt, thinking), tools)
@@ -257,8 +259,16 @@ class Handler(BaseHTTPRequestHandler):
                 "usage": {"prompt_tokens": len(prompt), "completion_tokens": len(text),
                           "total_tokens": len(prompt) + len(text)},
             })
+        except (BrokenPipeError, ConnectionResetError):
+            # OpenCode aborts/retries streams sometimes; closing quietly avoids
+            # noisy tracebacks in the bridge log.
+            self.close_connection = True
+            return
         except Exception as e:
-            self.send_json(500, {"error": {"message": str(e)}})
+            try:
+                self.send_json(500, {"error": {"message": str(e)}})
+            except (BrokenPipeError, ConnectionResetError):
+                self.close_connection = True
 
 
 if __name__ == "__main__":
