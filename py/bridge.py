@@ -9,8 +9,12 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import subprocess
 import sys
+import threading
 import time
+import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -26,6 +30,143 @@ if not SESSION_FILE.exists():
     SESSION_FILE.write_text('{"authorization":"","cookies":[],"headers":{}}')
 MODEL = "deepseek-web-chat"
 SESSION = Session()
+
+LOGIN_UI_PORT = int(os.environ.get("SHEN_LOGIN_UI_PORT", "6080") or 6080)
+LOGIN_URL = os.environ.get("SHEN_DEEPSEEK_LOGIN_URL", f"http://127.0.0.1:{LOGIN_UI_PORT}/")
+LOGIN_STATUS_URL = f"http://127.0.0.1:{LOGIN_UI_PORT}/status"
+LOGIN_RELOGIN_URL = f"http://127.0.0.1:{LOGIN_UI_PORT}/relogin"
+_LOGIN_LOCK = threading.Lock()
+
+
+def _login_status(timeout=0.7):
+    try:
+        with urllib.request.urlopen(LOGIN_STATUS_URL, timeout=timeout) as r:
+            data = json.loads(r.read().decode("utf-8", "replace"))
+            return data if isinstance(data, dict) else {}
+    except Exception:
+        return None
+
+
+def _stop_stale_login_ui():
+    try:
+        pid_file = ROOT / "headless-login.pid"
+        if pid_file.exists():
+            pid = int(pid_file.read_text().strip())
+            os.kill(pid, 15)
+            for _ in range(20):
+                time.sleep(0.1)
+                if _login_status(0.25) is None:
+                    break
+    except Exception:
+        pass
+
+
+def ensure_login_ui(force_relogin=False):
+    """Make sure the headless Chromium login UI is up; start it on demand.
+
+    Returns True if the local UI is reachable. Never raises.
+    """
+    with _LOGIN_LOCK:
+        try:
+            st = _login_status()
+            if not (st is not None and st.get("cdp")):
+                if st is not None:
+                    _stop_stale_login_ui()
+                    st = _login_status(0.3)
+                if not (st is not None and st.get("cdp")):
+                    script = ROOT / "headless-login.mjs"
+                    if not script.exists():
+                        print(f"[py-bridge] login UI missing: {script}", flush=True)
+                        return False
+                    node = shutil.which("node") or "node"
+                    log_dir = Path.home() / ".cache" / "shen-deepseek" / "log"
+                    try:
+                        log_dir.mkdir(parents=True, exist_ok=True)
+                    except Exception:
+                        pass
+                    log_path = log_dir / "headless-login.log"
+                    env = os.environ.copy()
+                    env.setdefault("SHEN_DEEPSEEK_HOME", str(ROOT))
+                    env.setdefault("SHEN_DEEPSEEK_PORT", os.environ.get("SHEN_DEEPSEEK_PORT", "8202"))
+                    env.setdefault("SHEN_LOGIN_UI_PORT", str(LOGIN_UI_PORT))
+                    try:
+                        with open(log_path, "ab") as lf:
+                            proc = subprocess.Popen(
+                                [node, str(script)], cwd=str(ROOT), env=env,
+                                stdin=subprocess.DEVNULL, stdout=lf, stderr=lf,
+                                start_new_session=True, close_fds=True,
+                            )
+                    except Exception as e:
+                        print(f"[py-bridge] cannot start login UI: {e}", flush=True)
+                        return False
+                    deadline = time.time() + 8.0
+                    while time.time() < deadline:
+                        time.sleep(0.2)
+                        st = _login_status(0.4)
+                        if st is not None and st.get("cdp"):
+                            break
+                        if proc.poll() is not None:
+                            break
+            if force_relogin:
+                try:
+                    req = urllib.request.Request(LOGIN_RELOGIN_URL, data=b"{}", method="POST",
+                                                 headers={"content-type": "application/json"})
+                    with urllib.request.urlopen(req, timeout=2.0) as r:
+                        r.read()
+                except Exception:
+                    pass
+                time.sleep(0.25)
+            return _login_status(0.5) is not None
+        except Exception as e:
+            print(f"[py-bridge] ensure_login_ui error: {e}", flush=True)
+            return False
+
+
+def _looks_like_auth_error(msg):
+    low = str(msg or "").lower()
+    return any(k in low for k in (
+        "invalid_token", "signed out", "sign in", "sign_in", "login", "unauthorized",
+        "token expired", "expired token", "401", "403", "suspend", "violation of user policies",
+        "muted", "challenge_required",
+    ))
+
+
+def login_help_text(error):
+    msg = " ".join(str(error or "").split())
+    force = _looks_like_auth_error(msg)
+    ensure_login_ui(force_relogin=force)
+    low = msg.lower()
+    if any(k in low for k in ("suspend", "violation of user policies", "muted")):
+        cause = "حساب DeepSeek فعلی معلق یا محدود شده است؛ با حساب دیگری وارد شو یا بعداً دوباره تلاش کن."
+    elif force:
+        cause = "سشن فعلی DeepSeek Web منقضی شده یا دیگر معتبر نیست."
+    else:
+        cause = "ارتباط با DeepSeek Web برقرار نشد یا پاسخ معتبری برنگشت."
+    return (
+        "### 🔐 اتصال DeepSeek Web لازم است\n\n"
+        f"{cause}\n\n"
+        f"[👈 برای باز کردن صفحهٔ ورود DeepSeek کلیک کن]({LOGIN_URL})\n\n"
+        "در صفحه‌ای که باز می‌شود وارد حسابت شو؛ اگر کپچا یا تأیید دیگری خواست همان‌جا انجامش بده. "
+        "به محض ورود، سیستم خودش سشن را تشخیص می‌دهد، ذخیره می‌کند و اتصال را برقرار می‌کند.\n\n"
+        "بعد از دیدن پیام «✅ سشن ذخیره شد»، برگرد و پیامت را دوباره بفرست."
+    )
+
+
+def deepseek_or_help(prompt, thinking, tools):
+    """Return (text, tool_calls). On any DeepSeek failure, return a chat message
+    with a clickable login link instead of letting OpenCode retry/error-loop."""
+    try:
+        raw = complete_with_retry(prompt, thinking)
+        parsed = parse_tool_output(raw, tools)
+        if parsed["errors"]:
+            print("[py-bridge] invalid raw:", repr(raw), parsed["errors"], flush=True)
+        text = parsed["text"]
+        if parsed["errors"]:
+            text += "\n" + format_invalid_call(parsed["errors"])
+        return text, parsed["calls"]
+    except Exception as e:
+        print(f"[py-bridge] deepseek failed: {e}", flush=True)
+        return login_help_text(e), []
 
 LOGIN_HTML = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -44,9 +185,9 @@ input{width:100%;padding:.7rem;box-sizing:border-box;border:1px solid #ccc;borde
 <li>Come back here — you should see <span class="ok">CONNECTED</span>.</li>
 </ol>
 <p class="warn"><b>On a phone / Brave Android bookmarklets usually don't work.</b>
-Use the VNC login desktop instead: start it with <code>bash install.sh --vnc</code>, open
-<a href="http://127.0.0.1:6080/vnc.html?autoconnect=true&amp;resize=scale&amp;reconnect=true">http://127.0.0.1:6080/vnc.html</a>
-(password <code>dsvnc2026</code>) — OpenCode starts <code>node capture.mjs --watch</code> and saves the session automatically the moment you log in.</p>
+Use the local login page instead: open
+<a href="http://127.0.0.1:6080/">http://127.0.0.1:6080/</a>
+— it opens the headless Chromium login view automatically and saves the session the moment you log in.</p>
 <p>Or paste the token manually below (from any browser where you are logged in):</p>
 <input id="tok" placeholder="Paste DeepSeek user token">
 <button onclick="post()">Save token</button>
@@ -93,32 +234,24 @@ _last_call = 0.0
 
 
 def complete_with_retry(prompt, thinking=False):
-    """Throttle slightly and retry transient hCaptcha/PoW challenges."""
+    """Single attempt with light throttling. Any failure is surfaced immediately
+    to deepseek_or_help(), which replies with a clickable login link instead of
+    retrying in a loop."""
     global _last_call
-    last_error = None
-    for attempt in range(3):
-        gap = time.time() - _last_call
-        if gap < 1.5:
-            time.sleep(1.5 - gap)
-        _last_call = time.time()
-        try:
-            full = SESSION.completion(prompt, thinking)["full"]
-            low = full.lower()
-            if "account has been suspended" in low or "violation of user policies" in low \
-                    or "account is suspended" in low:
-                raise RuntimeError(
-                    "DeepSeek account suspended by the provider. "
-                    "Log in with another account or wait until the suspension ends. "
-                    "Raw: " + full[:300]
-                )
-            return full
-        except Exception as e:
-            last_error = e
-            if "CHALLENGE_REQUIRED" in str(e) and attempt < 2:
-                time.sleep(5 * (attempt + 1))
-                continue
-            raise
-    raise last_error
+    gap = time.time() - _last_call
+    if gap < 1.5:
+        time.sleep(1.5 - gap)
+    _last_call = time.time()
+    full = SESSION.completion(prompt, thinking)["full"]
+    low = full.lower()
+    if "account has been suspended" in low or "violation of user policies" in low \
+            or "account is suspended" in low:
+        raise RuntimeError(
+            "DeepSeek account suspended by the provider. "
+            "Log in with another account or wait until the suspension ends. "
+            "Raw: " + full[:300]
+        )
+    return full
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -229,33 +362,24 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection = True
                 self.wfile.write(b": deepseek-web-bridge\n\n")
                 self.send_sse(chunk(cid, created, model, {"role": "assistant", "content": ""}))
-                parsed = parse_tool_output(complete_with_retry(prompt, thinking), tools)
-                text = parsed["text"]
-                if parsed["errors"]:
-                    text += "\n" + format_invalid_call(parsed["errors"])
+                text, calls = deepseek_or_help(prompt, thinking, tools)
                 if text:
                     self.send_sse(chunk(cid, created, model, {"content": text}))
-                if parsed["calls"]:
-                    self.send_sse(chunk(cid, created, model, {"tool_calls": parsed["calls"]}))
-                finish = "tool_calls" if parsed["calls"] else "stop"
+                if calls:
+                    self.send_sse(chunk(cid, created, model, {"tool_calls": calls}))
+                finish = "tool_calls" if calls else "stop"
                 self.send_sse(chunk(cid, created, model, {}, finish))
                 self.wfile.write(b"data: [DONE]\n\n")
                 return self.wfile.flush()
 
-            raw = complete_with_retry(prompt, thinking)
-            parsed = parse_tool_output(raw, tools)
-            if parsed["errors"]:
-                print("[py-bridge] invalid raw:", repr(raw), parsed["errors"], flush=True)
-            text = parsed["text"]
-            if parsed["errors"]:
-                text += "\n" + format_invalid_call(parsed["errors"])
+            text, calls = deepseek_or_help(prompt, thinking, tools)
             msg = {"role": "assistant", "content": text or None}
-            if parsed["calls"]:
-                msg["tool_calls"] = parsed["calls"]
+            if calls:
+                msg["tool_calls"] = calls
             self.send_json(200, {
                 "id": chat_id(), "object": "chat.completion", "created": int(time.time()), "model": model,
                 "choices": [{"index": 0, "message": msg,
-                             "finish_reason": "tool_calls" if parsed["calls"] else "stop"}],
+                             "finish_reason": "tool_calls" if calls else "stop"}],
                 "usage": {"prompt_tokens": len(prompt), "completion_tokens": len(text),
                           "total_tokens": len(prompt) + len(text)},
             })

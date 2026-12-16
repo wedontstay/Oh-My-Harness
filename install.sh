@@ -60,12 +60,20 @@ if [ "$VNC" = "1" ]; then
   echo "3) The session is captured automatically by OpenCode:"
   echo "     node \"$HOME_DIR/capture.mjs\" --watch"
 else
-  echo "Open this URL in your normal browser (the one already trusted by Google):"
-  echo "  http://127.0.0.1:$PORT/login"
-  echo "Log in to chat.deepseek.com there, click the bookmarklet, and you are done."
+  echo "When DeepSeek Web needs a login, the bridge replies in OpenCode with a"
+  echo "clickable login link and starts the headless Chromium login view on demand:"
+  echo "  http://127.0.0.1:${SHEN_LOGIN_UI_PORT:-6080}/"
+  echo "Log in there once; the session is captured and connected automatically."
   echo
-  echo "On phones / browsers without bookmarklets (Brave Android etc.), rerun:"
+  echo "Alternative manual/bookmarklet login page:"
+  echo "  http://127.0.0.1:$PORT/login"
+  echo "Legacy VNC mode (also installs Chromium/VNC deps if missing):"
   echo "  bash install.sh --vnc"
+fi
+if ! command -v chromium-browser >/dev/null 2>&1; then
+  echo
+  echo "[SHΞN] Note: chromium-browser was not found. The automatic login page needs it."
+  echo "      Install Chromium (x11-repo + chromium), or use 'bash install.sh --vnc' once."
 fi
 echo
 echo "☬Exclusive SHΞN™ made — SHΞЯVIN™ | SHΞN™"

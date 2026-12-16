@@ -57,7 +57,7 @@
   <li>فایل <bdi dir="ltr">AGENT.md</bdi> نقشهٔ کامل اجرا را در اختیار ایجنت داخل اپن کد قرار میدهد.</li>
   <li>اسکریپت <bdi dir="ltr">install.sh</bdi> نصب، کامپایل هسته و استارت桥 را یکجا انجام میدهد.</li>
   <li>مدل به صورت <bdi dir="ltr"><code>deepseek-web/deepseek-web-chat</code></bdi> در لیست مدلها ظاهر میشود.</li>
-  <li>پیشفرض بدون VNC و کرون است؛ حالت VNC اختیاری فقط برای موبایل/مرورگرهایی است که بوکمارکلت ندارند (<bdi dir="ltr"><code>bash install.sh --vnc</code></bdi>).</li>
+  <li>اگر سشن DeepSeek Web منقضی شود، بریج در همان نشست OpenCode یک پیام با <b>لینک کلیک‌پذیر ورود</b> می‌دهد و صفحهٔ ورود Headless Chromium را خودکار بالا می‌آورد؛ بعد از لاگین، سشن خودکار ذخیره و وصل می‌شود. (VNC فقط حالت قدیمی/اختیاری با <bdi dir="ltr"><code>bash install.sh --vnc</code></bdi> است.)</li>
 </ul>
 
 <h3 dir="rtl" align="right">ایجنت ترمینالی مستقل</h3>
@@ -79,7 +79,10 @@ Read AGENT.md at the root of https://github.com/aishervin/Oh-My-Harness and exec
 
 <p dir="rtl" align="right"><b>کاری که فقط شما انجام میدهد:</b> ایجنت مرورگر را بالا میآورد و به شما میگوید «در صفحهٔ DeepSeek لاگین کن و دکمهٔ بوکمارکلت «SHΞN™ Capture DeepSeek Session» را بزن». همین. **هیچچیزی برای کپی کردن وجود ندارد** — توکن بهطور خودکار به سرور محلی ارسال و ذخیره میشود. اگر مرورگر بوکمارکلت را پشتیبانی نکند، ایجنت به شما میگوید فقط همان توکن نمایشدادهشده را در فیلد صفحهٔ <bdi dir="ltr">/login</bdi> بچسبانید.</p>
 
-<h3 dir="rtl" align="right">حالت موبایل / مرورگرهای بدون بوکمارکلت (Brave Android, Termux)</h3>
+<h3 dir="rtl" align="right">ورود خودکار با لینک کلیک‌پذیر (Headless Chromium)</h3>
+<p dir="rtl" align="right">وقتی مدل <bdi dir="ltr"><code>deepseek-web-chat</code></bdi> جواب ندهد یا سشنش معتبر نباشد، بریج به‌جای خطا/ریترای بی‌پایان، در همان چت یک پیام فارسی با لینک کلیک‌پذیر صفحهٔ ورود برمی‌گرداند. با کلیک روی لینک، نمای Chromium هدلس باز می‌شود؛ کاربر همان‌جا لاگین/کپچا را انجام می‌دهد و سیستم خودکار سشن را تشخیص، ذخیره و به بریج وصل می‌کند. بعد از دیدن پیام «✅ سشن ذخیره شد»، کافی است کاربر پیامش را دوباره بفرستد. این مسیر به Node و <bdi dir="ltr"><code>chromium-browser</code></bdi> نیاز دارد و VNC/Xvnc/openbox/noVNC لازم ندارد.</p>
+
+<h3 dir="rtl" align="right">حالت قدیمی موبایل / VNC (اختیاری)</h3>
 <p dir="rtl" align="right">بوکمارکلت روی گوشیها معمولاً کار نمیکند و مرورگرهای موبایل کنسول-js هم ندارند تا <bdi dir="ltr"><code>userToken</code></bdi> را از <bdi dir="ltr"><code>localStorage</code></bdi> بگیرند. در این حالت نصب را با پرچم VNC انجام بده:</p>
 
 ```bash
@@ -116,9 +119,10 @@ opencode models --standalone | grep deepseek-web
 ├── install.sh              # bootstrap + tmux start (--vnc for mobile)
 ├── AGENT.md                # agent execution map
 ├── scripts/
-│   ├── setup-vnc.sh        # installs VNC deps + wake lock + battery permission
-│   ├── vnc-start.sh        # optional Xvnc + Chromium(CDP) + noVNC
-│   └── capture.mjs         # CDP session capture -> session.json
+│   ├── headless-login.mjs  # headless Chromium + CDP screencast login UI (default)
+│   ├── capture.mjs         # CDP session capture -> session.json
+│   ├── setup-vnc.sh        # legacy optional VNC deps + wake lock
+│   └── vnc-start.sh        # legacy optional Xvnc + Chromium(CDP) + noVNC
 ├── opencode-provider.json  # model registration snippet
 ├── skill.md                # persistent DeepSeek skill
 ├── docs/
