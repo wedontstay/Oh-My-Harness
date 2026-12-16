@@ -1,4 +1,4 @@
-#!/data/data/com.termux/files/usr/bin/bash
+#!/data/data/com.termux/files/usr/bin/bash 
 # ☬Exclusive SHΞN™ made — SHΞЯVIN™ | SHΞN™
 # Trademark notice: SHΞN™ and SHΞЯVIN™ are trademarks of the author.
 # One-shot installer / starter for the SHΞN™ DeepSeek Web Bridge.
