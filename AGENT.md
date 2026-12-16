@@ -83,7 +83,7 @@ If the model is not listed because OpenCode was already open before installation
 Send this exact Persian message:
 
 ```
-مدل deepseek-web/deepseek-web-chat آماده است. یک پیام با همین مدل بفرست. اگر دیپ‌سیک نیاز به ورود داشته باشد، همین‌جا یک پیام فارسی با لینک کلیک‌پذیر می‌آید؛ روی لینک بزن و در صفحه‌ای که باز می‌شود وارد حسابت شو (اگر کپچا بود همان‌جا حلش کن). سیستم خودکار سشن را تشخیص می‌دهد، ذخیره می‌کند و وصل می‌شود. بعد از دیدن «✅ سشن ذخیره شد»، همان پیام را دوباره بفرست.
+مدل deepseek-web/deepseek-web-chat آماده است. یک پیام با همین مدل بفرست. اگر دیپ‌سیک نیاز به ورود داشته باشد، همین‌جا یک پیام فارسی با لینک کلیک‌پذیر می‌آید؛ روی لینک بزن و در صفحه‌ای که باز می‌شود وارد حسابت شو (اگر کپچا بود همان‌جا حلش کن). سیستم خودکار سشن را تشخیص می‌دهد، ذخیره می‌کند و وصل می‌شود. بعد از دیدن «✅ سشن ذخیره شد»، همان پیام را دوباره بفرست. گاهی دیپ‌سیک وسط مکالمه کپچا می‌آورد و داخل OpenCode معلوم نیست؛ اگر دیدی در ابتدا یا وسط کار متوقف شد، صفحهٔ ورود/مرورگر را چک کن و کپچا را حل کن و بعد از لاگین یک پیام دستی هم در مرورگر بفرست.
 ```
 
 Then wait for the human to log in. They will use the clickable link inside OpenCode; the bridge automatically starts the headless Chromium login UI at `http://127.0.0.1:6080/` on the first DeepSeek failure and captures the session after login.

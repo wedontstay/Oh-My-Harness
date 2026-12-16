@@ -170,37 +170,13 @@ def deepseek_or_help(prompt, thinking, tools):
         print(f"[py-bridge] deepseek failed: {e}", flush=True)
         return login_help_text(e), []
 
-LOGIN_HTML = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+LOGIN_HTML = """<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SHΞN™ DeepSeek Login Relay</title>
-<style>body{font:15px system-ui;max-width:760px;margin:2rem auto;padding:0 1rem;color:#111}
-code,pre{background:#f2f4f8;padding:.5rem;border-radius:6px;overflow:auto}
-button{background:#4d6bff;color:#fff;border:0;border-radius:8px;padding:.7rem 1.2rem;font-weight:600}
-input{width:100%;padding:.7rem;box-sizing:border-box;border:1px solid #ccc;border-radius:6px}
-.ok{color:#0a7a2f;font-weight:700}.warn{color:#b00020}</style></head><body>
-<h1>☬ SHΞN™ DeepSeek Login Relay</h1>
-<p>Connect the free DeepSeek <em>web</em> account to OpenCode — no API key.</p>
-<ol>
-<li>Open <a href="https://chat.deepseek.com" target="_blank" rel="noopener">chat.deepseek.com</a> in this same browser and log in normally.</li>
-<li>Drag this bookmarklet to your bookmarks bar, then click it while the DeepSeek tab is active:
-<pre><a href="javascript:(()=>{var t='';try{t=JSON.parse(localStorage.getItem('userToken')||'{}').value||''}catch(e){}var c=document.cookie||'';var u=navigator.userAgent;fetch('http://127.0.0.1:8202/import',{method:'POST',mode:'no-cors',headers:{'content-type':'text/plain'},body:JSON.stringify({token:t,cookie:c,ua:u})});prompt('SHΞN™ — token copied:',t)})()">SHΞN™ Capture DeepSeek Session</a></pre></li>
-<li>Come back here — you should see <span class="ok">CONNECTED</span>.</li>
-</ol>
-<p class="warn"><b>On a phone / Brave Android bookmarklets usually don't work.</b>
-Use the local login page instead: open
-<a href="http://127.0.0.1:6080/">http://127.0.0.1:6080/</a>
-— it opens the headless Chromium login view automatically and saves the session the moment you log in.</p>
-<p>Or paste the token manually below (from any browser where you are logged in):</p>
-<input id="tok" placeholder="Paste DeepSeek user token">
-<button onclick="post()">Save token</button>
-<p id="msg"></p>
-<script>
-async function post(){var t=document.getElementById('tok').value.trim();
- var r=await fetch('/import',{method:'POST',headers:{'content-type':'application/json'},
- body:JSON.stringify({token:t})});
- document.getElementById('msg').textContent=(await r.json()).message;}
-</script>
-<hr><small>☬Exclusive SHΞN™ made — SHΞЯVIN™ | SHΞN™</small>
+<title>ورود DeepSeek Web</title></head>
+<body style="font:15px system-ui;max-width:640px;margin:2rem auto;padding:0 1rem;line-height:1.7">
+<h2>ورود به DeepSeek Web</h2>
+<p>برای ورود، روی لینک کلیک‌پذیر داخل OpenCode بزنید تا صفحهٔ ورود باز شود؛ یا مستقیم
+<a href="http://127.0.0.1:6080/">http://127.0.0.1:6080/</a> را باز کنید.</p>
 </body></html>"""
 
 
