@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Headless Chromium + CDP screencast login UI (no Xvnc / openbox / noVNC).
+// Headless Chromium + CDP screencast login UI.
 // Serves a small phone-friendly page that streams the Chromium viewport and
 // forwards taps/typing to CDP. Session capture stays in capture.mjs.
 import http from "node:http";
@@ -16,7 +16,24 @@ const UI_PORT = Number(process.env.SHEN_LOGIN_UI_PORT || 6080);
 const BRIDGE_PORT = Number(process.env.SHEN_DEEPSEEK_PORT || 8202);
 const WIDTH = Number(process.env.SHEN_SCREEN_WIDTH || 520);
 const HEIGHT = Number(process.env.SHEN_SCREEN_HEIGHT || 1140);
-const CHROMIUM_BIN = process.env.SHEN_CHROMIUM_BIN || "chromium-browser";
+function resolveChromium() {
+  if (process.env.SHEN_CHROMIUM_BIN) return process.env.SHEN_CHROMIUM_BIN;
+  const names = ["chromium-browser", "chromium", "google-chrome", "google-chrome-stable"];
+  const dirs = (process.env.PATH || "").split(":").filter(Boolean);
+  for (const name of names) {
+    for (const dir of dirs) {
+      const p = path.join(dir, name);
+      try {
+        if (fs.existsSync(p)) {
+          fs.accessSync(p, fs.constants.X_OK);
+          return p;
+        }
+      } catch {}
+    }
+  }
+  return "chromium-browser";
+}
+const CHROMIUM_BIN = resolveChromium();
 const PID_FILE = path.join(HOME_DIR, "headless-login.pid");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log("[headless-login]", ...a);

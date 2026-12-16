@@ -77,7 +77,7 @@ function tokenFrom(info) {
   const targets = await (await fetch(`${CDP}/json/list`)).json();
   const page = targets.find((t) => t.type === "page" && t.url.includes("chat.deepseek.com"))
             || targets.find((t) => t.type === "page");
-  if (!page) throw new Error("No Chromium page found — run vnc-start.sh first");
+  if (!page) throw new Error("No Chromium page found — open the login link or run headless-login.mjs first");
   log(`page: ${page.url}`);
 
   const { send, events, close } = await connect(page.webSocketDebuggerUrl);
@@ -96,7 +96,7 @@ function tokenFrom(info) {
       await sleep(3_000);
     }
     if (!tokenFrom(info)) {
-      log(`TIMEOUT — no token after ${Math.round(TIMEOUT_MS / 60000)} min. Check the VNC window.`);
+      log(`TIMEOUT — no token after ${Math.round(TIMEOUT_MS / 60000)} min. Check the headless login window.`);
       close();
       process.exit(2);
     }
@@ -135,7 +135,7 @@ function tokenFrom(info) {
   ).replace(/^Bearer\s+/i, "").trim();
 
   if (!auth && !allCookies.length) {
-    log("NO SESSION FOUND — log in first at http://127.0.0.1:6080/vnc.html");
+    log("NO SESSION FOUND — log in first at http://127.0.0.1:6080/");
     close();
     process.exit(2);
   }

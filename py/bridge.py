@@ -125,9 +125,9 @@ def ensure_login_ui(force_relogin=False):
 def _looks_like_auth_error(msg):
     low = str(msg or "").lower()
     return any(k in low for k in (
-        "invalid_token", "signed out", "sign in", "sign_in", "login", "unauthorized",
-        "token expired", "expired token", "401", "403", "suspend", "violation of user policies",
-        "muted", "challenge_required",
+        "invalid_token", "signed out", "sign in", "sign_in", "login",
+        "not logged in", "unauthorized", "token expired", "expired token", "401", "403",
+        "suspend", "violation of user policies", "muted", "challenge_required",
     ))
 
 
@@ -155,6 +155,8 @@ def login_help_text(error):
 def deepseek_or_help(prompt, thinking, tools):
     """Return (text, tool_calls). On any DeepSeek failure, return a chat message
     with a clickable login link instead of letting OpenCode retry/error-loop."""
+    if not str(SESSION.data.get("authorization") or "").strip():
+        return login_help_text("not logged in"), []
     try:
         raw = complete_with_retry(prompt, thinking)
         parsed = parse_tool_output(raw, tools)

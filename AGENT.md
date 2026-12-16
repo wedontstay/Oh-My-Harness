@@ -2,149 +2,126 @@
 
 > ☬Exclusive SHΞN™ made — SHΞЯVIN™ | SHΞN™
 
-You are the agent inside OpenCode. Execute these steps in order. The human should do **only step 4** and nothing else.
+You are the agent inside OpenCode. Execute these steps in order. The human should do **only the login step** and nothing else.
 
 ## 0. Rules
 
-- Default path is no VNC. Use VNC **only** when the human is on a phone / a browser without bookmarklets (Brave Android, Termux): run `bash install.sh --vnc`. This automatically installs the VNC dependencies, acquires a wake lock and requests battery-optimization exemption — never suggest third-party browsers (Kiwi etc.) or ask the human to grant permissions manually.
-- Do NOT create cron entries or detached watcher loops. The single allowed exception is the built-in `capture.mjs --watch` started by the agent in step 3.
-- Do NOT kill processes. If port 8202 is already serving, leave it alone.
-- Do NOT ask the human to edit JSON or copy config. You do it yourself.
+- Login is **headless Chromium only**; VNC mode has been removed. Never suggest VNC, third-party browsers (Kiwi etc.), or manual file editing.
+- Do NOT ask the human to edit JSON, copy tokens, or run installation commands manually.
+- Do NOT kill processes or restart the OpenCode service while you are running inside a session; the installer merges the provider and starts the bridge itself.
+- If port `8202` is already serving, leave it alone.
 - Runtime paths use `SHEN_DEEPSEEK_HOME` (default `~/.config/shen-deepseek`).
 
 ## 1. Get the package
 
 ```bash
-git clone https://github.com/aishervin/Oh-My-Harness.git ~/Oh-My-Harness
-cd ~/Oh-My-Harness
+if [ -d "$HOME/Oh-My-Harness/.git" ]; then
+  cd "$HOME/Oh-My-Harness" && git pull
+else
+  git clone https://github.com/wedontstay/Oh-My-Harness.git "$HOME/Oh-My-Harness"
+  cd "$HOME/Oh-My-Harness"
+fi
 ```
 
-If it already exists: `cd ~/Oh-My-Harness && git pull`.
-
-## 2. Install and start the bridge
+## 2. Install everything with one command
 
 ```bash
 bash install.sh
 ```
 
-Verify:
+The installer handles the whole stack automatically:
+
+- installs Termux dependencies when needed: `python`, `clang`, `nodejs-lts`, `chromium` (with `x11-repo` if needed), `curl`, `termux-tools`
+- copies runtime files to `~/.config/shen-deepseek` and compiles `pow_fast.so`
+- merges the `deepseek-web` provider into `~/.config/opencode/opencode.jsonc` (or `opencode.json`) with a timestamped backup
+- starts the bridge supervisor (auto-restarts the bridge), requests `termux-wake-lock`
+- installs an OpenCode autostart wrapper and a `~/.termux/boot/50-shen-deepseek.sh` Termux:Boot hook
+
+Verify the bridge:
 
 ```bash
 curl -s http://127.0.0.1:8202/health
 ```
 
-Expected `"ok": true` with `"token": "missing"` at this stage. The bridge lives in a detached tmux session named `shen-deepseek`.
+Expected: `"ok": true` and `"token": "missing"` (normal before the first login).
 
-## 3. Open the browser for the human (agent does this)
-
-On desktop, launch **both** URLs in the device's default browser (on phones/Brave skip this and go straight to the VNC branch below):
-
-```bash
-# Android / Termux
-am start -a android.intent.action.VIEW -d https://chat.deepseek.com
-am start -a android.intent.action.VIEW -d http://127.0.0.1:8202/login
-# Desktop alternative: xdg-open https://chat.deepseek.com && xdg-open http://127.0.0.1:8202/login
-```
-
-Then send this exact message to the human (Persian):
-
-```
-مرورگر را بالا آوردم. لطفاً داخل صفحهٔ DeepSeek که باز شد، لاگین کن. سپس به تب/page ی http://127.0.0.1:8202/login برو و دکمهٔ بوکمارکلت «SHΞN™ Capture DeepSeek Session» رو بزن. هیچچیزی لازم نیست کپی کنی — توکن بهطور خودکار ذخیره میشود.
-```
-
-If bookmarklets are unavailable in their browser (phones, Brave Android, Termux), use the VNC branch instead of the bookmarklet instructions above:
-
-```bash
-bash install.sh --vnc
-```
-
-Then send this exact message to the human (Persian):
-
-```
-مرورگر مخصوص موبایل بالا آمد. لطفاً توی مرورگر گوشیت آدرس http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale&reconnect=true رو باز کن و رمز dsvnc2026 رو بزن. توی پنجرهٔ Chromium داخلش وارد حساب DeepSeek شو. به محض اینکه لاگین تموم شد، توکن و کوکیها خودکار توسط اپن کد گرفته و ذخیره میشوند — نیازی به گفتن چیزی نیست.
-```
-
-Immediately after sending that message, start the auto-capture watcher in the background (do NOT wait for the human to tell you they logged in):
-
-```bash
-node "$HOME/.config/shen-deepseek/capture.mjs" --watch
-```
-
-It detects the login by itself, saves `session.json`, reloads the bridge and prints `CONNECTED`. Then poll until it is set:
-
-```bash
-for i in $(seq 1 60); do
-  curl -s http://127.0.0.1:8202/health | grep -q '"token": *"set"' && break
-  sleep 5
-done
-```
-
-## 4. Human does only this
-
-- Desktop path: log in to DeepSeek, then click the bookmarklet (or paste the token if the fallback was needed).
-- Mobile/VNC path: just open `http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale&reconnect=true`, enter the password and log in. Nothing else — the watcher from step 3 captures everything automatically.
-
-## 5. Wait for the session, then register the model yourself
-
-Poll until saved:
-
-```bash
-for i in $(seq 1 60); do
-  curl -s http://127.0.0.1:8202/health | grep -q '"token": *"set"' && break
-  sleep 5
-done
-```
-
-Merge the provider into OpenCode config with a backup — no manual editing by the human:
+## 3. Verify the model is registered
 
 ```bash
 python3 - <<'PY'
-import json, os, shutil
-home = os.path.expanduser('~')
-p = os.path.join(home, '.config/opencode/opencode.jsonc')
-shutil.copy(p, p + '.bak-shen')
-data = json.load(open(p))
-snippet = json.load(open(os.path.join(home, 'Oh-My-Harness/opencode-provider.json')))
-data.setdefault('providers', {})['deepseek-web'] = snippet['deepseek-web']
-with open(p, 'w') as f:
-    json.dump(data, f, ensure_ascii=False, indent=2)
-print('provider merged')
+import json
+from pathlib import Path
+candidates = [Path.home()/'.config/opencode/opencode.jsonc', Path.home()/'.config/opencode/opencode.json']
+for p in candidates:
+    if p.exists():
+        raw = p.read_text()
+        try:
+            data = json.loads(raw)
+        except Exception:
+            # installer normalizes the config after merging, so this should be valid JSON
+            raise SystemExit(f'config is not valid JSON: {p}')
+        assert 'deepseek-web' in (data.get('providers') or {}), 'deepseek-web provider missing'
+        print(f'provider OK: {p}')
+        break
+else:
+    raise SystemExit('no OpenCode config found')
 PY
 ```
 
-Validate:
+If OpenCode is installed in PATH you can also check:
 
 ```bash
-python3 -c "import json;json.load(open('$HOME/.config/opencode/opencode.jsonc'));print('config OK')"
-opencode models --standalone | grep deepseek-web
+timeout 20 opencode models --standalone 2>/dev/null | grep deepseek-web || true
 ```
 
-Expected: `deepseek-web/deepseek-web-chat`.
+Expected model: `deepseek-web/deepseek-web-chat`.
 
-## 6. Verify everything
+If the model is not listed because OpenCode was already open before installation, tell the human to reopen/refresh OpenCode once. Do **not** restart the service from inside your own session.
+
+## 4. Tell the human how to log in (only human action)
+
+Send this exact Persian message:
+
+```
+مدل deepseek-web/deepseek-web-chat آماده است. یک پیام با همین مدل بفرست. اگر دیپ‌سیک نیاز به ورود داشته باشد، همین‌جا یک پیام فارسی با لینک کلیک‌پذیر می‌آید؛ روی لینک بزن و در صفحه‌ای که باز می‌شود وارد حسابت شو (اگر کپچا بود همان‌جا حلش کن). سیستم خودکار سشن را تشخیص می‌دهد، ذخیره می‌کند و وصل می‌شود. بعد از دیدن «✅ سشن ذخیره شد»، همان پیام را دوباره بفرست.
+```
+
+Then wait for the human to log in. They will use the clickable link inside OpenCode; the bridge automatically starts the headless Chromium login UI at `http://127.0.0.1:6080/` on the first DeepSeek failure and captures the session after login.
+
+## 5. Wait for the session and verify tool calling
+
+Poll until the session is saved (or ask the human if it took too long):
+
+```bash
+for i in $(seq 1 60); do
+  curl -s http://127.0.0.1:8202/health | grep -q '"token": *"set"' && break
+  sleep 5
+done
+curl -s http://127.0.0.1:8202/health
+```
+
+Then verify a real answer and a real tool call:
 
 ```bash
 curl -s -X POST http://127.0.0.1:8202/v1/chat/completions \
   -H 'content-type: application/json' \
   -d '{"model":"deepseek-web-chat","messages":[{"role":"user","content":"Reply with exactly: SHEN-OK"}]}'
-cd ~/.config/shen-deepseek
+cd "$HOME/.config/shen-deepseek"
 python3 agent.py "Use the shell tool to run: echo SHEN-TOOL-OK . Report the exact output."
 ```
 
 Expected: `SHEN-OK` and a real `shell(...)` execution with output `SHEN-TOOL-OK`.
 
-## 7. Report
+If a request fails and returns the Persian login-link message instead, tell the human to click the link and log in again, then resend.
 
-Tell the human: model name, that the browser login is done, and that tool calls work.
+## 6. Report
 
-## Fallback (no tmux)
-
-`install.sh` falls back to `setsid nohup`. Re-run `bash install.sh` after a device reboot.
+Tell the human: model name `deepseek-web/deepseek-web-chat`, login state, and that tool calls work. Mention that on any future DeepSeek session expiry, OpenCode will automatically show the clickable login link again.
 
 ## Persian one-command prompt
 
 ```
-دستورالعمل موجود در AGENT.md مخزن https://github.com/aishervin/Oh-My-Harness رو دقیقاً اجرا کن. خودت مرورگر رو با آدرس دیپسیک بالا بیار، به کاربر بگو لاگین کنه و دکمهٔ بوکمارکلت رو بزنه، سپس اسنیپت مدل رو خودت توی opencode.jsonc ادغام کن و تولکالینگ رو تست کن. اگر کاربر روی گوشی/ترمونیکس است یا مرورگرش بوکمارکلت ندارد (مثل Brave Android)، بهجای بوکمارکلت از `bash install.sh --vnc` و سپس `node capture.mjs` استفاده کن. از کرون و کیل پروسها استفاده نکن.
+دستورالعمل موجود در AGENT.md مخزن https://github.com/wedontstay/Oh-My-Harness رو دقیقاً اجرا کن. کل نصب صفر تا صد را خودت با install.sh انجام بده، provider را خودکار تنظیم کن و مدل deepseek-web/deepseek-web-chat را تست کن. VNC کاملاً حذف شده؛ ورود فقط از طریق لینک کلیک‌پذیر Headless Chromium است که هنگام خطای دیپ‌سیک در چت ظاهر می‌شود. از کاربر نخواه فایل یا JSON ویرایش کند یا توکن کپی کند. از کرون و کیل کردن پروس‌ها استفاده نکن و سرویس OpenCode را از داخل همین نشست ری‌استارت نکن.
 ```
 
 ---

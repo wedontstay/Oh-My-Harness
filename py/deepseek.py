@@ -21,7 +21,7 @@ UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
 class Session:
     def __init__(self, path: Path = DEFAULT_SESSION):
         if not path.exists():
-            raise RuntimeError(f"no session at {path} — log in once via VNC, then capture it")
+            raise RuntimeError(f"no session at {path} — log in through the OpenCode login link, then capture it")
         self.data = json.loads(path.read_text())
         self.path = path
 
